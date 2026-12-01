@@ -72,8 +72,11 @@ def cell_to_iso_date(value):
     Excel serial number, else None (e.g. a "9月汇总" summary-column label)."""
     if isinstance(value, (dt.datetime, dt.date)):
         return value.strftime("%Y-%m-%d")
-    if isinstance(value, (int, float)):
-        return excel_serial_to_iso(value)
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        # only plausible date serials (2009-2064); ordinary amounts in a title
+        # row must not be mistaken for dates
+        if 40000 <= value <= 60000:
+            return excel_serial_to_iso(value)
     return None
 
 
@@ -120,18 +123,31 @@ def check_is_xlsx(path):
     raise RuntimeError("OneDrive did not return an Excel file - see the [download] lines above")
 
 
+def count_date_cols(ws, row):
+    n = 0
+    for c in range(FIRST_DATE_COL, min(ws.max_column, FIRST_DATE_COL + 80) + 1):
+        if cell_to_iso_date(ws.cell(row=row, column=c).value):
+            n += 1
+    return n
+
+
 def find_block(ws, keyword, exclude, fallback):
     """Return (date_row, {channel_label: row}) for the block whose column-A title
-    contains `keyword` (and not `exclude`). Falls back to fixed rows."""
-    title_row = date_row = first = last = None
+    contains `keyword` (and not `exclude`). The first channel row below the title
+    anchors the block; the date row is the row above it (searching up to the title)
+    that has the most date cells. Falls back to fixed rows."""
+    title_row = date_row = first = None
     for r in range(1, ws.max_row + 1):
         v = ws.cell(row=r, column=1).value
         if not (isinstance(v, str) and keyword in v and exclude not in v and v.strip() not in CHANNEL_MAP):
             continue
-        # the date row is the first row (within 4 rows of the title) that has a date in cols B..F
-        for rr in range(r, min(r + 5, ws.max_row + 1)):
-            if any(cell_to_iso_date(ws.cell(row=rr, column=c).value) for c in range(2, 7)):
-                title_row, date_row = r, rr
+        for rr in range(r + 1, min(r + 8, ws.max_row + 1)):
+            lab = ws.cell(row=rr, column=1).value
+            if isinstance(lab, str) and lab.strip() in CHANNEL_MAP:
+                cands = [(count_date_cols(ws, x), x) for x in range(rr - 1, r - 1, -1)]
+                best = max(cands) if cands else (0, None)
+                if best[0] >= 1:
+                    title_row, date_row, first = r, best[1], rr
                 break
         if date_row:
             break
@@ -139,17 +155,17 @@ def find_block(ws, keyword, exclude, fallback):
         date_row, first, last = fallback
         src = "fallback rows"
     else:
-        first, last = date_row + 1, date_row + 14
+        last = first + 13
         src = f"title row {title_row}"
     rows = {}
     for r in range(first, last + 1):
         label = ws.cell(row=r, column=1).value
         if isinstance(label, str) and label.strip() in ("合计", "总计"):
             break
-        if label in CHANNEL_MAP:
-            rows[label] = r
-    print(f"[blocks] '{keyword}' via {src}: date row {date_row}, {len(rows)} channel rows "
-          f"({min(rows.values()) if rows else '-'}-{max(rows.values()) if rows else '-'})")
+        if isinstance(label, str) and label.strip() in CHANNEL_MAP:
+            rows[label.strip()] = r
+    print(f"[blocks] '{keyword}' via {src}: date row {date_row} ({count_date_cols(ws, date_row)} date columns), "
+          f"{len(rows)} channel rows ({min(rows.values()) if rows else '-'}-{max(rows.values()) if rows else '-'})")
     return date_row, rows
 
 
@@ -180,6 +196,29 @@ def num(v):
     return 0
 
 
+def diagnose(ws, name, date_row, rows):
+    """Safe-to-log diagnostics (types / counts only, never amounts)."""
+    def kind(v):
+        if v is None:
+            return "empty"
+        if cell_to_iso_date(v):
+            return "date"
+        if isinstance(v, (int, float)):
+            return "number"
+        if isinstance(v, str):
+            return "formula-text" if v.startswith("=") else "text"
+        return type(v).__name__
+    head = [kind(ws.cell(row=date_row, column=c).value) for c in range(1, 8)]
+    print(f"[diagnose] {name}: date row cell types (A..G) = {head}")
+    if rows:
+        r0 = min(rows.values())
+        print(f"[diagnose] {name}: first channel row {r0} cell types (A..G) = "
+              f"{[kind(ws.cell(row=r0, column=c).value) for c in range(1, 8)]}")
+        filled = sum(1 for r in rows.values() for c in range(2, ws.max_column + 1)
+                     if isinstance(ws.cell(row=r, column=c).value, (int, float)))
+        print(f"[diagnose] {name}: numeric cells in channel rows = {filled}")
+
+
 def parse_records(xlsx_path):
     wb = openpyxl.load_workbook(xlsx_path, data_only=True)
     ws = wb[SHEET_NAME]
@@ -187,6 +226,7 @@ def parse_records(xlsx_path):
     by_date = {}
     for name, (kw, excl, fb, prefix) in BLOCKS.items():
         date_row, row_for_channel = find_block(ws, kw, excl, fb)
+        diagnose(ws, name, date_row, row_for_channel)
         for col, iso in scan_date_cols(ws, date_row):
             rec = by_date.setdefault(iso, {"date": iso})
             for label, key in CHANNEL_MAP.items():
