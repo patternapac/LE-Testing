@@ -223,8 +223,14 @@
     font-variant-numeric:tabular-nums;min-width:76px;
   }
   .mix-wrap .legend .item .mix-pct{
-    text-align:right;color:var(--text-muted);font-variant-numeric:tabular-nums;min-width:42px;
+    text-align:right;color:var(--text-muted);font-variant-numeric:tabular-nums;min-width:56px;
   }
+  .mix-wrap .legend .item.mix-head{
+    font-size:.68rem;letter-spacing:.04em;text-transform:uppercase;font-weight:700;color:var(--text-muted);
+    padding-bottom:6px;border-bottom:1px solid var(--border);margin-bottom:2px;
+  }
+  .mix-wrap .legend .item.mix-head span{text-align:right;}
+  .mix-wrap .legend .item.mix-head span:nth-child(2){text-align:left;}
 
   .toolbar{
     display:flex;align-items:center;gap:14px;flex-wrap:wrap;
@@ -674,6 +680,12 @@
 
     var legendEl = document.getElementById("mixLegend");
     legendEl.innerHTML = "";
+    var head = document.createElement("span");
+    head.className = "item mix-head";
+    ["", "Marketplace", "Net Sales", "Share %"].forEach(function(t){
+      var h = document.createElement("span"); h.textContent = t; head.appendChild(h);
+    });
+    legendEl.appendChild(head);
     sorted.forEach(function(item){
       var pct = grand > 0 ? (item.v / grand * 100).toFixed(1) : "0.0";
       var row = document.createElement("span");
