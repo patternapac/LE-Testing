@@ -21,6 +21,7 @@ still never parsed or exposed.
 import os
 import sys
 import json
+import re
 import subprocess
 import datetime as dt
 
@@ -79,16 +80,44 @@ def cell_to_iso_date(value):
 def download_workbook(dest_path):
     if not SHARE_URL:
         raise RuntimeError("ONEDRIVE_URL environment variable is not set")
+    # Strip stray spaces/newlines that sneak in when the link is pasted into a Secret.
+    base = SHARE_URL.strip().strip('"').strip("'")
+    # SharePoint anonymous links normally already carry "?e=..."; add download=1 with the right separator.
+    sep = "&" if "?" in base else "?"
+    url = base + sep + "download=1"
+    print(f"[download] link length={len(base)}, has '?'={'?' in base}, starts with https={base.startswith('https://')}")
     # NOTE: SharePoint's anonymous-link flow issues a "tenantanon" auth cookie
     # on the first redirect and requires it to be replayed on the next hop,
-    # so the curl cookie engine must be explicitly enabled (-b/-c) even
-    # though we don't care about persisting cookies across runs.
-    url = SHARE_URL + "&download=1"
+    # so the curl cookie engine must be explicitly enabled (-b/-c).
     cookie_jar = dest_path + ".cookies"
     subprocess.run(
         ["curl", "-sS", "-L", "-b", cookie_jar, "-c", cookie_jar, "-o", dest_path, url],
         check=True,
     )
+    check_is_xlsx(dest_path)
+
+
+def check_is_xlsx(path):
+    """An .xlsx is a zip file. If what we downloaded isn't one, say what it was
+    (without printing the link) so the cause is obvious in the Actions log."""
+    size = os.path.getsize(path)
+    with open(path, "rb") as f:
+        head = f.read(4)
+    if head[:2] == b"PK":
+        print(f"[download] OK: got a zip/xlsx file, {size:,} bytes")
+        return
+    with open(path, "rb") as f:
+        raw = f.read(20000)
+    text = raw.decode("utf-8", errors="replace")
+    title = re.search(r"<title[^>]*>(.*?)</title>", text, re.I | re.S)
+    visible = re.sub(r"<script.*?</script>|<style.*?</style>", " ", text, flags=re.S | re.I)
+    visible = re.sub(r"<[^>]+>", " ", visible)
+    visible = re.sub(r"\s+", " ", visible)
+    visible = re.sub(r"https?://\S+", "<url>", visible).strip()[:300]
+    print(f"[download] NOT an xlsx: {size:,} bytes, first bytes={head!r}")
+    print(f"[download] page title: {title.group(1).strip()[:120] if title else '(none)'}")
+    print(f"[download] page text: {visible or '(empty)'}")
+    raise RuntimeError("OneDrive did not return an Excel file - see the [download] lines above")
 
 
 def find_block(ws, keyword, exclude, fallback):
