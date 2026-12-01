@@ -1,4 +1,4 @@
-<title>Life Extension GMV Dashboard (Test)</title>
+<title>Life Extension Sales Dashboard (Test)</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Zilla+Slab:wght@400;600;700&display=swap" rel="stylesheet">
@@ -172,7 +172,8 @@
   }
   .range-sep{color:var(--text-muted);font-size:.84rem;}
 
-  .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:14px;}
+  .tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px;}
+  @media (max-width:900px){.tiles{grid-template-columns:repeat(2,1fr);}}
   @media (max-width:640px){.tiles{grid-template-columns:1fr;}}
   .tile{
     background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--bar-navy);
@@ -180,6 +181,7 @@
   }
   .tile:nth-child(2){border-left-color:var(--bar-teal);}
   .tile:nth-child(3){border-left-color:var(--g-jd);}
+  .tile:nth-child(4){border-left-color:var(--bar-teal);}
   .tile .k{font-size:.72rem;letter-spacing:.04em;text-transform:uppercase;color:var(--text-muted);font-weight:600;}
   .tile .v{font-size:1.65rem;font-weight:700;margin-top:4px;}
   .tile .v.trend-up{color:var(--trend-up);}
@@ -300,8 +302,8 @@
     <div class="top-row">
       <div class="top-left">
         <div class="eyebrow">Life Extension &middot; Test version</div>
-        <h1>GMV Dashboard</h1>
-        <p class="subtitle">GMV, Net Sales and return rate by channel. Test version &mdash; updated daily with data through the previous day.</p>
+        <h1>Sales Dashboard</h1>
+        <p class="subtitle">Net Sales by channel, with GMV and return rate. Test version &mdash; updated daily with data through the previous day.</p>
         <span class="demo-badge" id="syncBadge">Syncing…</span>
       </div>
       <div class="cur-wrap">
@@ -318,7 +320,7 @@
 
   <section class="module data-dependent">
     <div class="module-bar">
-      <div class="mod-title"><h2>Overview</h2><span class="mod-sub">GMV, Net Sales and returns for the selected period</span></div>
+      <div class="mod-title"><h2>Overview</h2><span class="mod-sub">GMV, Net Sales and return rate for the selected period</span></div>
       <div class="mod-controls" id="topFilters">
         <div class="group">
           <label>Period</label>
@@ -343,40 +345,28 @@
       <div class="tiles" id="tilesRow">
         <div class="tile">
           <div class="k">GMV</div>
-          <div class="v" id="tileTotal">—</div>
-          <div class="d" id="tileTotalSub">—</div>
+          <div class="v" id="tileGmv">—</div>
+          <div class="d" id="tileGmvSub">—</div>
         </div>
-        <div class="tile">
-          <div class="k">Daily Avg GMV</div>
-          <div class="v" id="tileAvg">—</div>
-          <div class="d">Average per day over the period</div>
-        </div>
-        <div class="tile">
-          <div class="k">vs. Previous Period</div>
-          <div class="v" id="tileCompareValue">—</div>
-          <div class="d" id="tileCompareSub">—</div>
-        </div>
-      </div>
-      <div class="tiles second" id="tilesRow2">
         <div class="tile">
           <div class="k">Net Sales</div>
           <div class="v" id="tileNet">—</div>
           <div class="d" id="tileNetSub">—</div>
         </div>
         <div class="tile">
+          <div class="k">Daily Avg Net Sales</div>
+          <div class="v" id="tileAvg">—</div>
+          <div class="d">Average per day over the period</div>
+        </div>
+        <div class="tile">
           <div class="k">Total Return Rate</div>
           <div class="v" id="tileRate">—</div>
           <div class="d" id="tileRateSub">Refunds ÷ GMV</div>
         </div>
-        <div class="tile">
-          <div class="k">Refund Amount</div>
-          <div class="v" id="tileRefund">—</div>
-          <div class="d" id="tileRefundSub">—</div>
-        </div>
       </div>
       <div class="panel" id="mixCard">
         <h3>Channel Mix</h3>
-        <p class="card-sub" id="mixSub">Share of GMV by platform for the selected period.</p>
+        <p class="card-sub" id="mixSub">Share of Net Sales by platform for the selected period.</p>
         <div class="mix-wrap">
           <div class="donut-scroll"><svg class="donut" id="donutSvg"></svg></div>
           <div class="legend" id="mixLegend"></div>
@@ -385,26 +375,9 @@
     </div>
   </section>
 
-  <section class="module m-teal data-dependent" id="returnsCard">
-    <div class="module-bar">
-      <div class="mod-title"><h2>Net Sales &amp; Returns</h2><span class="mod-sub">By platform &middot; follows the Overview period</span></div>
-      <div class="mod-controls"><span class="period-range" id="retPeriodLabel"></span></div>
-    </div>
-    <div class="module-body">
-      <div class="panel">
-        <h3>Returns by Platform</h3>
-        <p class="card-sub">GMV, Net Sales, refunds and return rate for each platform in the selected period.</p>
-        <div class="table-scroll">
-          <table class="detail ret" id="retTable"></table>
-        </div>
-        <p class="table-note">Return Rate = Refund Amount &divide; GMV for the same period. Other Channels incl. RED, VIP, PDD, Sub-dist. (B2B).</p>
-      </div>
-    </div>
-  </section>
-
   <section class="module data-dependent" id="chartCard">
     <div class="module-bar">
-      <div class="mod-title"><h2>GMV Trend &amp; Detail</h2><span class="mod-sub">Chart and daily table share the month selected below</span></div>
+      <div class="mod-title"><h2>Net Sales Trend &amp; Detail</h2><span class="mod-sub">Chart and daily table share the month selected below</span></div>
     </div>
     <div class="module-body">
       <div class="toolbar">
@@ -422,7 +395,7 @@
       </div>
 
       <div class="panel">
-        <h3>GMV by Platform</h3>
+        <h3>Net Sales by Platform</h3>
         <p class="card-sub">Stacked bars by day, week, or month. Hover a bar for the channel breakdown.</p>
         <div class="legend" id="legend"></div>
         <div class="chart-scroll">
@@ -432,7 +405,7 @@
 
       <div class="panel">
         <h3>Channel Detail</h3>
-        <p class="card-sub">Daily GMV by channel for the selected month, with a month-to-date total at the top.</p>
+        <p class="card-sub">Daily Net Sales by channel for the selected month, with a month-to-date total at the top.</p>
         <div class="table-scroll">
           <table class="detail" id="detailTable"></table>
         </div>
@@ -481,21 +454,21 @@
   var records = REAL_RECORDS.map(function(r){
     var rec = {date: parseDate(r.date)};
     SUBCHANNELS.forEach(function(sc){
-      rec[sc.key] = r[sc.key] || 0;
-      rec["ns_" + sc.key] = r["ns_" + sc.key] || 0;   // net sales
-      rec["rf_" + sc.key] = r["rf_" + sc.key] || 0;   // refund amount
+      rec["gm_" + sc.key] = r[sc.key] || 0;           // GMV (only used by the Overview GMV tile and return rate)
+      rec[sc.key] = r["ns_" + sc.key] || 0;           // NET SALES - everything on the page is based on this
+      rec["rf_" + sc.key] = r["rf_" + sc.key] || 0;   // refund amount (return rate = refunds / GMV)
     });
     return rec;
   });
 
   var HAS_DATA = records.length > 0 && records.some(function(rec){
-    return SUBCHANNELS.some(function(sc){ return rec[sc.key] > 0; });
+    return SUBCHANNELS.some(function(sc){ return rec[sc.key] > 0 || rec["gm_" + sc.key] > 0; });
   });
 
   if (records.length === 0){
     // nothing filled in yet - keep a single placeholder day (today) so date math below has an anchor
     var rec0 = {date: new Date()};
-    SUBCHANNELS.forEach(function(sc){ rec0[sc.key] = 0; rec0["ns_" + sc.key] = 0; rec0["rf_" + sc.key] = 0; });
+    SUBCHANNELS.forEach(function(sc){ rec0[sc.key] = 0; rec0["gm_" + sc.key] = 0; rec0["rf_" + sc.key] = 0; });
     records.push(rec0);
   }
 
@@ -618,77 +591,34 @@
     return {start: new Date(L.getFullYear(), L.getMonth(), 1), end: L};
   }
 
-  // calendar-aware "previous period" for the vs. Previous Period tile
-  function prevRangeFor(preset, range){
-    var s = range.start, e = range.end;
-    if (preset === "yesterday"){
-      var ps = new Date(s); ps.setDate(ps.getDate()-1);
-      return {start: ps, end: ps};
-    }
-    if (preset === "lastWeek"){
-      var ps2 = new Date(s); ps2.setDate(ps2.getDate()-7);
-      var pe2 = new Date(e); pe2.setDate(pe2.getDate()-7);
-      return {start: ps2, end: pe2};
-    }
-    if (preset === "mtd"){
-      var prevMonthLast = new Date(s.getFullYear(), s.getMonth(), 0);
-      var dayCount = e.getDate();
-      var ps3 = new Date(prevMonthLast.getFullYear(), prevMonthLast.getMonth(), 1);
-      var pe3 = new Date(prevMonthLast.getFullYear(), prevMonthLast.getMonth(), Math.min(dayCount, prevMonthLast.getDate()));
-      return {start: ps3, end: pe3};
-    }
-    if (preset === "lastMonth"){
-      var ps4 = new Date(s.getFullYear(), s.getMonth()-1, 1);
-      var pe4 = new Date(s.getFullYear(), s.getMonth(), 0);
-      return {start: ps4, end: pe4};
-    }
-    if (preset === "ytd"){
-      var ps5 = new Date(s.getFullYear()-1, s.getMonth(), s.getDate());
-      var pe5 = new Date(e.getFullYear()-1, e.getMonth(), e.getDate());
-      return {start: ps5, end: pe5};
-    }
-    // custom: immediately preceding period of equal length
-    var lengthDays = Math.round((e - s) / 86400000) + 1;
-    var pe6 = new Date(s); pe6.setDate(pe6.getDate()-1);
-    var ps6 = new Date(pe6); ps6.setDate(ps6.getDate()-(lengthDays-1));
-    return {start: ps6, end: pe6};
-  }
-
   function recordsInRange(start, end){
     return records.filter(function(r){ return r.date >= start && r.date <= end; });
   }
-  function sumRange(start, end){
-    var recs = recordsInRange(start, end);
-    var total = 0;
-    recs.forEach(function(rec){ GROUPS.forEach(function(g){ total += groupValue(rec, g.key); }); });
-    return total;
+  // Sum one metric ("gm_" = GMV, "rf_" = refunds, "" = net sales) over a set of records.
+  function sumMetric(recs, prefix){
+    var t = 0;
+    recs.forEach(function(rec){
+      SUBCHANNELS.forEach(function(sc){ t += rec[prefix + sc.key] || 0; });
+    });
+    return t;
   }
+  function fmtPct(n){ return (n * 100).toFixed(1) + "%"; }
 
   function renderTiles(){
     var r = topRange();
     var recs = recordsInRange(r.start, r.end);
-    var grand = 0;
-    recs.forEach(function(rec){ GROUPS.forEach(function(g){ grand += groupValue(rec, g.key); }); });
-    document.getElementById("tileTotal").textContent = fmtMoney(grand);
-    document.getElementById("tileTotalSub").textContent = fmtRangeEn(r.start, r.end);
-    document.getElementById("periodRangeLabel").textContent = fmtRangeEn(r.start, r.end);
-    var days = Math.round((r.end - r.start) / 86400000) + 1;
-    document.getElementById("tileAvg").textContent = fmtMoney(grand / Math.max(days, 1));
+    var label = fmtRangeEn(r.start, r.end);
+    var gmv = sumMetric(recs, "gm_"), net = sumMetric(recs, ""), rf = sumMetric(recs, "rf_");
+    var days = Math.max(Math.round((r.end - r.start) / 86400000) + 1, 1);
 
-    var pr = prevRangeFor(topState.preset, r);
-    var prevTotal = sumRange(pr.start, pr.end);
-    var valueEl = document.getElementById("tileCompareValue");
-    var subEl = document.getElementById("tileCompareSub");
-    if (prevTotal > 0){
-      var pct = (grand - prevTotal) / prevTotal * 100;
-      var sign = pct > 0 ? "+" : "";
-      valueEl.textContent = sign + pct.toFixed(1) + "%";
-      valueEl.className = "v" + (pct > 0 ? " trend-up" : pct < 0 ? " trend-down" : "");
-    } else {
-      valueEl.textContent = "—";
-      valueEl.className = "v";
-    }
-    subEl.textContent = "vs. " + fmtRangeEn(pr.start, pr.end);
+    document.getElementById("periodRangeLabel").textContent = label;
+    document.getElementById("tileGmv").textContent = fmtMoney(gmv);
+    document.getElementById("tileGmvSub").textContent = label;
+    document.getElementById("tileNet").textContent = fmtMoney(net);
+    document.getElementById("tileNetSub").textContent = label;
+    document.getElementById("tileAvg").textContent = fmtMoney(net / days);
+    document.getElementById("tileRate").textContent = gmv > 0 ? fmtPct(rf / gmv) : "—";
+    document.getElementById("tileRateSub").textContent = "Refunds ÷ GMV · " + label;
   }
 
   var svgNS = "http://www.w3.org/2000/svg";
@@ -708,7 +638,7 @@
     });
 
     document.getElementById("mixSub").textContent =
-      "Share of GMV by platform — " + (PRESET_LABELS[topState.preset] || "") + ".";
+      "Share of Net Sales by platform — " + (PRESET_LABELS[topState.preset] || "") + ".";
 
     var svg = document.getElementById("donutSvg");
     svg.innerHTML = "";
@@ -768,96 +698,9 @@
     });
   }
 
-  // Sum one metric ("" = GMV, "ns_" = net sales, "rf_" = refunds) over a set of records,
-  // optionally limited to one platform group.
-  function sumMetric(recs, prefix, groupKey){
-    var t = 0;
-    recs.forEach(function(rec){
-      SUBCHANNELS.forEach(function(sc){
-        if (!groupKey || sc.group === groupKey) t += rec[prefix + sc.key] || 0;
-      });
-    });
-    return t;
-  }
-  function fmtPct(n){ return (n * 100).toFixed(1) + "%"; }
-
-  function renderReturns(){
-    var r = topRange();
-    var recs = recordsInRange(r.start, r.end);
-    var label = fmtRangeEn(r.start, r.end);
-    var gmv = sumMetric(recs, "", null), net = sumMetric(recs, "ns_", null), rf = sumMetric(recs, "rf_", null);
-
-    document.getElementById("tileNet").textContent = fmtMoney(net);
-    document.getElementById("tileNetSub").textContent = label;
-    document.getElementById("tileRate").textContent = gmv > 0 ? fmtPct(rf / gmv) : "—";
-    document.getElementById("tileRateSub").textContent = "Refunds ÷ GMV · " + label;
-    document.getElementById("tileRefund").textContent = fmtMoney(rf);
-    document.getElementById("tileRefundSub").textContent = label;
-    document.getElementById("retPeriodLabel").textContent = (PRESET_LABELS[topState.preset] || "") + " · " + label;
-
-    var rows = GROUPS.map(function(g){
-      var gg = sumMetric(recs, "", g.key), nn = sumMetric(recs, "ns_", g.key), ff = sumMetric(recs, "rf_", g.key);
-      return {g: g, gmv: gg, net: nn, rf: ff, rate: gg > 0 ? ff / gg : null};
-    });
-    var maxRate = 0;
-    rows.concat([{rate: gmv > 0 ? rf / gmv : null}]).forEach(function(x){ if (x.rate !== null && x.rate > maxRate) maxRate = x.rate; });
-
-    var table = document.getElementById("retTable");
-    table.innerHTML = "";
-    var colgroup = document.createElement("colgroup");
-    [30, 17, 17, 17, 19].forEach(function(w){
-      var c = document.createElement("col"); c.style.width = w + "%"; colgroup.appendChild(c);
-    });
-    table.appendChild(colgroup);
-
-    var thead = document.createElement("thead");
-    var htr = document.createElement("tr");
-    ["Platform", "GMV", "Net Sales", "Refund Amount", "Return Rate"].forEach(function(h){
-      var th = document.createElement("th"); th.textContent = h; htr.appendChild(th);
-    });
-    thead.appendChild(htr);
-    table.appendChild(thead);
-
-    var tbody = document.createElement("tbody");
-    function addRow(labelNode, x, isTotal){
-      var tr = document.createElement("tr");
-      if (isTotal) tr.className = "total-row";
-      var td0 = document.createElement("td");
-      td0.style.textAlign = "left";
-      td0.appendChild(labelNode);
-      tr.appendChild(td0);
-      [x.gmv, x.net, x.rf].forEach(function(v){
-        var td = document.createElement("td"); td.textContent = fmtMoney(v); tr.appendChild(td);
-      });
-      var tdR = document.createElement("td");
-      var wrap = document.createElement("div"); wrap.className = "rate-cell";
-      if (x.rate !== null){
-        var bar = document.createElement("span"); bar.className = "rbar";
-        var fill = document.createElement("i");
-        fill.style.width = (maxRate > 0 ? Math.min(x.rate / maxRate, 1) * 100 : 0) + "%";
-        bar.appendChild(fill);
-        wrap.appendChild(bar);
-      }
-      var txt = document.createElement("span"); txt.className = "rtxt";
-      txt.textContent = x.rate === null ? "—" : fmtPct(x.rate);
-      wrap.appendChild(txt);
-      tdR.appendChild(wrap);
-      tr.appendChild(tdR);
-      tbody.appendChild(tr);
-    }
-    rows.forEach(function(x){
-      var span = document.createElement("span");
-      appendGroupLabel(span, x.g, false);
-      addRow(span, x, false);
-    });
-    addRow(document.createTextNode("Total"), {gmv: gmv, net: net, rf: rf, rate: gmv > 0 ? rf / gmv : null}, true);
-    table.appendChild(tbody);
-  }
-
   function renderTop(){
     renderTiles();
     renderMix();
-    renderReturns();
   }
 
   // ================= CHART + DETAIL TABLE (month-anchored) =================
