@@ -1,0 +1,236 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+Rebuilds the Life Extension GMV dashboard HTML from Haley's OneDrive ops
+fill-in workbook, and writes the finished page to OUT_PATH.
+
+Usage:
+    python3 build_dashboard.py <template.html> <out.html>
+
+The template is the checked-in demo.html-derived page that contains the
+placeholder line:
+    var BUILD_META = {"generatedAt":"__PENDING__","sourceNote":"__PENDING__"};
+    var REAL_RECORDS = [];
+This script replaces exactly that line with the real, freshly-fetched data.
+
+TEST VERSION: besides GMV this build also reads the daily refund amount
+(每日退款金额) block and the net sales (每日净销售达成) block from 每日填报, so the
+page can show Net Sales and Return Rate (refunds / GMV). Target sheets are
+still never parsed or exposed.
+"""
+import os
+import sys
+import json
+import subprocess
+import datetime as dt
+
+import openpyxl
+
+# The OneDrive share link is read from an environment variable (ONEDRIVE_URL),
+# never hardcoded here, since this file lives in a public repo. In GitHub
+# Actions it's injected from a repository secret; the file itself can never
+# leak the sheet's private net-sales/target data.
+SHARE_URL = os.environ.get("ONEDRIVE_URL")
+SHEET_NAME = "每日填报"
+FIRST_DATE_COL = 2  # column B
+
+# Block locations are found by their title in column A (so inserted rows don't
+# break anything). The fixed rows below are only a fallback if a title can't be
+# found: (date row, first channel row, last channel row).
+BLOCKS = {
+    # key: (title keyword, must-not-contain keyword, fallback rows, record-field prefix)
+    "gmv":    ("GMV",   "目标", (4, 5, 14),   ""),
+    "refund": ("退款",  "目标", (18, 19, 28), "rf_"),
+    "net":    ("净销售", "目标", (33, 34, 43), "ns_"),
+}
+
+# sheet channel label (col A) -> (subchannel key, group key) -- must match
+# the SUBCHANNELS list in the dashboard HTML.
+CHANNEL_MAP = {
+    "天猫旗舰店": "tmall_flagship",
+    "AliHealth": "tmall_alihealth",
+    "TDI": "tmall_tdi",
+    "京东自营": "jd_self",
+    "京东POP": "jd_pop",
+    "抖音": "douyin",
+    "小红书": "red",
+    "唯品会": "vip",
+    "拼多多": "pdd",
+    "分销": "b2b",
+}
+
+EXCEL_EPOCH = dt.datetime(1899, 12, 30)
+
+
+def excel_serial_to_iso(serial):
+    return (EXCEL_EPOCH + dt.timedelta(days=int(serial))).strftime("%Y-%m-%d")
+
+
+def cell_to_iso_date(value):
+    """Return an ISO date string if `value` is a date/datetime or a legacy
+    Excel serial number, else None (e.g. a "9月汇总" summary-column label)."""
+    if isinstance(value, (dt.datetime, dt.date)):
+        return value.strftime("%Y-%m-%d")
+    if isinstance(value, (int, float)):
+        return excel_serial_to_iso(value)
+    return None
+
+
+def download_workbook(dest_path):
+    if not SHARE_URL:
+        raise RuntimeError("ONEDRIVE_URL environment variable is not set")
+    # NOTE: SharePoint's anonymous-link flow issues a "tenantanon" auth cookie
+    # on the first redirect and requires it to be replayed on the next hop,
+    # so the curl cookie engine must be explicitly enabled (-b/-c) even
+    # though we don't care about persisting cookies across runs.
+    url = SHARE_URL + "&download=1"
+    cookie_jar = dest_path + ".cookies"
+    subprocess.run(
+        ["curl", "-sS", "-L", "-b", cookie_jar, "-c", cookie_jar, "-o", dest_path, url],
+        check=True,
+    )
+
+
+def find_block(ws, keyword, exclude, fallback):
+    """Return (date_row, {channel_label: row}) for the block whose column-A title
+    contains `keyword` (and not `exclude`). Falls back to fixed rows."""
+    title_row = date_row = first = last = None
+    for r in range(1, ws.max_row + 1):
+        v = ws.cell(row=r, column=1).value
+        if not (isinstance(v, str) and keyword in v and exclude not in v and v.strip() not in CHANNEL_MAP):
+            continue
+        # the date row is the first row (within 4 rows of the title) that has a date in cols B..F
+        for rr in range(r, min(r + 5, ws.max_row + 1)):
+            if any(cell_to_iso_date(ws.cell(row=rr, column=c).value) for c in range(2, 7)):
+                title_row, date_row = r, rr
+                break
+        if date_row:
+            break
+    if date_row is None:
+        date_row, first, last = fallback
+        src = "fallback rows"
+    else:
+        first, last = date_row + 1, date_row + 14
+        src = f"title row {title_row}"
+    rows = {}
+    for r in range(first, last + 1):
+        label = ws.cell(row=r, column=1).value
+        if isinstance(label, str) and label.strip() in ("合计", "总计"):
+            break
+        if label in CHANNEL_MAP:
+            rows[label] = r
+    print(f"[blocks] '{keyword}' via {src}: date row {date_row}, {len(rows)} channel rows "
+          f"({min(rows.values()) if rows else '-'}-{max(rows.values()) if rows else '-'})")
+    return date_row, rows
+
+
+def scan_date_cols(ws, date_row):
+    """Date columns on `date_row`; text summary columns ("9月汇总") are skipped,
+    not treated as the end of the data."""
+    date_cols = []
+    c = FIRST_DATE_COL
+    empty_run = 0
+    max_col = ws.max_column
+    while c <= max_col and empty_run <= 10:
+        v = ws.cell(row=date_row, column=c).value
+        iso = cell_to_iso_date(v)
+        if iso is not None:
+            date_cols.append((c, iso))
+            empty_run = 0
+        elif v is None:
+            empty_run += 1
+        c += 1
+    return date_cols
+
+
+def num(v):
+    if isinstance(v, bool):
+        return 0
+    if isinstance(v, (int, float)):
+        return v
+    return 0
+
+
+def parse_records(xlsx_path):
+    wb = openpyxl.load_workbook(xlsx_path, data_only=True)
+    ws = wb[SHEET_NAME]
+
+    by_date = {}
+    for name, (kw, excl, fb, prefix) in BLOCKS.items():
+        date_row, row_for_channel = find_block(ws, kw, excl, fb)
+        for col, iso in scan_date_cols(ws, date_row):
+            rec = by_date.setdefault(iso, {"date": iso})
+            for label, key in CHANNEL_MAP.items():
+                row = row_for_channel.get(label)
+                val = num(ws.cell(row=row, column=col).value) if row else 0
+                rec[prefix + key] = val
+
+    records = []
+    for iso in sorted(by_date):
+        rec = by_date[iso]
+        # make sure every field exists, even for dates a block doesn't cover
+        for prefix in ("", "rf_", "ns_"):
+            for key in CHANNEL_MAP.values():
+                rec.setdefault(prefix + key, 0)
+        if any(v for k, v in rec.items() if k != "date"):
+            records.append(rec)
+
+    tot = {n: sum(r.get(p + k, 0) for r in records for k in CHANNEL_MAP.values())
+           for n, (_, _, _, p) in BLOCKS.items()}
+    print(f"[totals] GMV={tot['gmv']:,.0f}  refunds={tot['refund']:,.0f}  net sales={tot['net']:,.0f}")
+    return records
+
+
+def inject(template_path, out_path, records):
+    with open(template_path, "r", encoding="utf-8") as f:
+        html = f.read()
+
+    marker = (
+        'var BUILD_META = {"generatedAt":"__PENDING__","sourceNote":"__PENDING__"};\n'
+        '  var REAL_RECORDS = [];'
+    )
+    if marker not in html:
+        raise RuntimeError("template marker not found -- did the template change?")
+
+    # GitHub Actions runs in UTC -- stamp the page in Beijing time (UTC+8).
+    bj = dt.timezone(dt.timedelta(hours=8))
+    generated_at = dt.datetime.now(bj).strftime("%Y-%m-%d %H:%M") + " (Beijing time)"
+    meta = {
+        "generatedAt": generated_at,
+        "sourceNote": "运营渠道数据填报表 · 每日填报 · GMV / 退款 / 净销售(测试版)",
+    }
+    replacement = (
+        "var BUILD_META = " + json.dumps(meta, ensure_ascii=False) + ";\n"
+        "  var REAL_RECORDS = " + json.dumps(records, ensure_ascii=False) + ";"
+    )
+    html = html.replace(marker, replacement)
+
+    # The template is an Artifact-style fragment (no doctype/html/head/body).
+    # GitHub Pages needs a real standalone document, so wrap it here.
+    full_doc = (
+        "<!doctype html>\n<html lang=\"zh-CN\"><head>\n"
+        "<meta charset=\"utf-8\">\n"
+        "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"
+        "<meta name=\"robots\" content=\"noindex, nofollow\">\n"
+        "</head><body>\n" + html + "\n</body></html>\n"
+    )
+
+    with open(out_path, "w", encoding="utf-8") as f:
+        f.write(full_doc)
+
+
+def main():
+    if len(sys.argv) != 3:
+        print("usage: build_dashboard.py <template.html> <out.html>", file=sys.stderr)
+        sys.exit(1)
+    template_path, out_path = sys.argv[1], sys.argv[2]
+
+    xlsx_tmp = "/tmp/_le_ops_fetch.xlsx"
+    download_workbook(xlsx_tmp)
+    records = parse_records(xlsx_tmp)
+    inject(template_path, out_path, records)
+    print(f"wrote {out_path} with {len(records)} day-records")
+
+
+if __name__ == "__main__":
+    main()
